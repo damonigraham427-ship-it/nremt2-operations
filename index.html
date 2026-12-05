@@ -151,7 +151,7 @@ countEl.textContent='Answered: '+answered+' of '+m[1];
 }
 }catch(err){}
 });
-var resetBtn=document.getElementById('reset-test');if(resetBtn){resetBtn.addEventListener('click',function(){if(!confirm('Reset this test? All your saved answers for this subject will be cleared.'))return;state.questions={};state.scrollY=0;try{localStorage.setItem(KEY,JSON.stringify({questions:{},scrollY:0}));}catch(e){}setTimeout(function(){location.reload();},1400);});}
+var resetBtn=document.getElementById('reset-test');if(resetBtn){resetBtn.addEventListener('click',function(){var d=document.createElement('div');d.id='reset-confirm';d.style.cssText='position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#fff;border:1px solid #111;border-radius:10px;padding:16px;z-index:9999';var p=document.createElement('p');p.textContent='Reset this test? All your saved answers for this subject will be cleared.';var y=document.createElement('button');y.type='button';y.className='check';y.textContent='Reset';var n=document.createElement('button');n.type='button';n.textContent='Cancel';y.onclick=function(){state.questions={};state.scrollY=0;try{localStorage.setItem(KEY,JSON.stringify({questions:{},scrollY:0}));}catch(e){}setTimeout(function(){location.reload();},1400);};n.onclick=function(){d.remove();};d.appendChild(p);d.appendChild(y);d.appendChild(n);document.body.appendChild(d);});}
   fetch('questions.md').then(function(r){return r.text();}).then(function(text){
 var blocks=text.trim().split(/\n\s*\n/);
 var list=document.getElementById('list');
