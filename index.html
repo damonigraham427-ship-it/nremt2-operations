@@ -27,6 +27,44 @@ button.check:disabled{opacity:.45;cursor:default}
 p.point{margin:10px 0 0;padding-top:10px;border-top:1px solid #eee}
 #count{color:#555}
 .sync-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:960px;margin:0 auto .5rem;padding:.5rem .75rem;border:1px solid #ddd;border-radius:8px;background:#f9fafb;font-size:.9rem}.sync-bar button{cursor:pointer;padding:.35rem .75rem;border:1px solid #222;border-radius:6px;background:#222;color:#fff}
+section#formats{max-width:760px;margin:0 auto;padding:8px 16px 48px}
+section#formats h2{font-size:22px;margin:8px 0 4px}
+#formats-count{color:#555}
+.fmt-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-top:1px solid #eee}
+.fmt-row:first-of-type{border-top:0}
+.fmt-row .fmt-finding{flex:1;line-height:1.5}
+.fmt-opts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
+button.fmt-opt{font:inherit;line-height:1.4;padding:8px 10px;background:#fff;border:1px solid #c9ced6;border-radius:8px;cursor:pointer}
+button.fmt-opt:hover:not(:disabled){border-color:#111;background:#f0f2f5}
+button.fmt-opt.selected{background:#cfe2ff;border-color:#0d6efd}
+button.fmt-opt.correct{background:#198754;border-color:#146c43;color:#fff}
+button.fmt-opt.wrong{background:#dc3545;border-color:#b02a37;color:#fff}
+button.fmt-opt.missed{outline:3px solid #198754;outline-offset:1px;background:#eaf7ee;border-color:#198754}
+button.fmt-opt:disabled{opacity:1;cursor:default}
+.fmt-pool,.fmt-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+button.fmt-chip{font:inherit;line-height:1.5;text-align:left;padding:10px 12px;background:#fff;border:1px solid #c9ced6;border-radius:8px;cursor:pointer}
+button.fmt-chip:hover:not(:disabled){border-color:#111;background:#f0f2f5}
+button.fmt-chip.selected{background:#cfe2ff;border-color:#0d6efd}
+button.fmt-chip:disabled{opacity:1;cursor:default}
+.fmt-yourlist{margin:0 0 10px;padding-left:22px;line-height:1.55}
+.fmt-yourlist li{margin:4px 0}
+.fmt-yourlist button{font:inherit;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:#0d6efd;text-decoration:underline}
+.fmt-yourlist button:disabled{color:#111;text-decoration:none;cursor:default}
+.fmt-label{font-weight:700;margin:12px 0 6px}
+.fmt-targets{display:flex;flex-direction:column;gap:10px;margin:0 0 10px}
+.fmt-target{border:1px dashed #c9ced6;border-radius:8px;padding:10px 12px;min-height:56px;cursor:pointer;background:#fff}
+.fmt-target.armed{border-color:#0d6efd;background:#eef4ff;outline:2px solid #0d6efd}
+.fmt-target h3{margin:0 0 6px;font-size:15px}
+.fmt-target .fmt-placed{display:flex;flex-wrap:wrap;gap:8px}
+.fmt-target .fmt-placed button{font:inherit;line-height:1.4;text-align:left;padding:6px 10px;background:#fff;border:1px solid #c9ced6;border-radius:8px;cursor:pointer}
+.fmt-target .fmt-placed button.correct{background:#198754;border-color:#146c43;color:#fff}
+.fmt-target .fmt-placed button.wrong{background:#dc3545;border-color:#b02a37;color:#fff}
+.fmt-target .fmt-placed button.missed{outline:3px solid #198754;outline-offset:1px;background:#eaf7ee;border-color:#198754}
+.fmt-target .fmt-placed button:disabled{opacity:1;cursor:default}
+p.fmt-result{font-weight:700;margin:10px 0 0}
+p.fmt-result.correct{color:#146c43}
+p.fmt-result.wrong{color:#b02a37}
+.fmt-answer{margin:10px 0 0;padding-top:10px;border-top:1px solid #eee}
 </style>
 </head>
 <body>
@@ -41,7 +79,14 @@ p.point{margin:10px 0 0;padding-top:10px;border-top:1px solid #eee}
 <p><a href="https://damonigraham427-ship-it.github.io/exams/exams.html">← Exams</a></p>
 <p id="count">Loading…</p>
 </header>
-<main id="list"></main><script src="sync.js?v=1"></script>
+<main id="list"></main>
+<section id="formats">
+<h2>New exam formats</h2>
+<p id="formats-count">Formats answered: 0 of 9</p>
+<p>All-or-nothing, like the real exam. Each item is scored only when every part is right.</p>
+<div id="formats-list"></div>
+</section>
+<script src="sync.js?v=1"></script>
 <script>
 (function(){
 var KEY='nremt2-state-v2-operations';
@@ -98,7 +143,7 @@ if(countEl){
 var m=/of (\d+)/.exec(countEl.textContent||'');
 if(m){
 var answered=0;
-Object.keys(state.questions).forEach(function(k){if(state.questions[k]&&state.questions[k].judged){answered++;}});
+Object.keys(state.questions).forEach(function(k){if(/^\d+$/.test(k)&&state.questions[k]&&state.questions[k].judged){answered++;}});
 countEl.textContent='Answered: '+answered+' of '+m[1];
 }
 }
@@ -205,6 +250,257 @@ list.appendChild(art);
 updateProgress();
 if(state.scrollY){window.scrollTo(0,state.scrollY);requestAnimationFrame(function(){window.scrollTo(0,state.scrollY);});setTimeout(function(){window.scrollTo(0,state.scrollY);},100);}
 }).catch(function(){document.getElementById('count').textContent='Could not load questions.';});
+})();
+</script>
+<script>
+(function(){
+var KEY='nremt2-state-v2-operations';
+var IDS=['OT1','OT2','OT3','BL1','BL2','BL3','DD1','DD2','DD3'];
+function readAll(){try{var p=JSON.parse(localStorage.getItem(KEY)||'null');if(p&&typeof p==='object')return p;}catch(e){}return{questions:{},scrollY:0};}
+function readQuestions(){var p=readAll();return(p.questions&&typeof p.questions==='object')?p.questions:{};}
+function getFmt(id){var q=readQuestions()[id];if(!q||typeof q!=='object')q={picked:[],judged:false,correct:false};if(!Array.isArray(q.picked))q.picked=[];return q;}
+function saveFmt(id,entry){try{var stored=readAll();var sq=(stored.questions&&typeof stored.questions==='object')?stored.questions:{};var merged={questions:{},scrollY:stored.scrollY||0};Object.keys(sq).forEach(function(k){merged.questions[k]=sq[k];});merged.questions[id]=entry;localStorage.setItem(KEY,JSON.stringify(merged));}catch(e){}}
+function updateFormatsCount(){var sq=readQuestions();var n=0;IDS.forEach(function(id){if(sq[id]&&sq[id].judged)n++;});var c=document.getElementById('formats-count');if(c)c.textContent='Formats answered: '+n+' of '+IDS.length;}
+function hashSeed(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function shuffled(arr,seedStr){var a=arr.slice();var seed=hashSeed(seedStr);function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}for(var i=a.length-1;i>0;i--){var j=Math.floor(rnd()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;}
+function splitArrow(s){var idx=s.lastIndexOf(' => ');if(idx<0)return[s.trim(),null];return[s.slice(0,idx).trim(),s.slice(idx+4).trim()];}
+function parseFormats(text){
+var items=[];var cur=null;var mode=null;
+text.split('\n').forEach(function(raw){
+var line=raw.trim();
+if(!line)return;
+var hm=/^(OT|BL|DD)(\d+)\.\s*(.*)$/.exec(line);
+if(hm){cur={id:hm[1]+hm[2],type:hm[1]==='OT'?'options':hm[1]==='BL'?'build':'drag',stem:hm[3],columns:[],rows:[],pool:[],answer:[],targets:[],items:[],point:''};items.push(cur);mode=null;return;}
+if(!cur)return;
+if(/^##\s/.test(line)){mode=null;return;}
+if(/^Columns:\s*/.test(line)){cur.columns=line.replace(/^Columns:\s*/,'').split('|').map(function(s){return s.trim();}).filter(Boolean);mode=null;return;}
+if(/^Targets:\s*/.test(line)){cur.targets=line.replace(/^Targets:\s*/,'').split('|').map(function(s){return s.trim();}).filter(Boolean);mode=null;return;}
+if(line==='Rows:'){mode='rows';return;}
+if(line==='Pool:'){mode='pool';return;}
+if(line==='Answer order:'){mode='answer';return;}
+if(line==='Items:'){mode='items';return;}
+if(/^Point:\s*/.test(line)){cur.point=line;mode=null;return;}
+if(/^\d+\.\s/.test(line)&&mode==='answer'){cur.answer.push(line.replace(/^\d+\.\s*/,'').trim());return;}
+if(/^-/.test(line)){
+var v=line.replace(/^-\s*/,'').trim();
+if(mode==='rows'){var p=splitArrow(v);cur.rows.push({text:p[0],answer:p[1]});}
+else if(mode==='pool'){cur.pool.push(v);}
+else if(mode==='items'){var q=splitArrow(v);cur.items.push({text:q[0],target:q[1]});}
+return;
+}
+if(!cur.columns.length&&!cur.rows.length&&!cur.pool.length&&!cur.targets.length&&!cur.items.length&&!cur.point){cur.stem+=' '+line;}
+});
+return items;
+}
+function makePoint(item){var p=el('p','point',item.point);p.hidden=true;return p;}
+function makeResult(){var p=el('p','fmt-result','');p.hidden=true;return p;}
+function showJudged(resultEl,pointEl,correct,okText,badText){resultEl.hidden=false;resultEl.textContent=correct?okText:badText;resultEl.classList.add(correct?'correct':'wrong');pointEl.hidden=false;}
+function renderOptions(item,container){
+var st=getFmt(item.id);
+var picks=item.rows.map(function(row,i){return(st.picked&&typeof st.picked[i]==='string')?st.picked[i]:'';});
+var art=el('article');art.dataset.format=item.id;
+var p=el('p');p.appendChild(el('b',null,item.id+'. '+item.stem));art.appendChild(p);
+var pointEl=makePoint(item);var resultEl=makeResult();
+var checkBtn=el('button','check','Check answer');checkBtn.type='button';
+function refreshCheck(){checkBtn.disabled=st.judged||picks.some(function(v){return !v;});}
+var rowBtns=[];
+item.rows.forEach(function(row,ri){
+var rowDiv=el('div','fmt-row');
+rowDiv.appendChild(el('span','fmt-finding',row.text));
+var opts=el('div','fmt-opts');rowDiv.appendChild(opts);
+var btns={};
+item.columns.forEach(function(col){
+var btn=el('button','fmt-opt',col);btn.type='button';
+btn.addEventListener('click',function(){
+if(st.judged)return;
+picks[ri]=col;
+Object.keys(btns).forEach(function(c){btns[c].classList.toggle('selected',c===col);});
+saveFmt(item.id,{picked:picks.slice(),judged:false,correct:false});
+refreshCheck();
+});
+if(picks[ri]===col)btn.classList.add('selected');
+btns[col]=btn;opts.appendChild(btn);
+});
+rowBtns.push(btns);art.appendChild(rowDiv);
+});
+function applyJudged(){
+item.rows.forEach(function(row,ri){
+Object.keys(rowBtns[ri]).forEach(function(col){
+var btn=rowBtns[ri][col];btn.classList.remove('selected');
+if(col===row.answer&&picks[ri]===col)btn.classList.add('correct');
+else if(col===row.answer)btn.classList.add('missed');
+else if(picks[ri]===col)btn.classList.add('wrong');
+btn.disabled=true;
+});
+});
+checkBtn.disabled=true;
+showJudged(resultEl,pointEl,st.correct,'Correct \u2014 every row is in the right column.','Incorrect \u2014 the correct column for each row is shown in green.');
+}
+checkBtn.addEventListener('click',function(){
+if(st.judged)return;
+st.judged=true;
+st.correct=item.rows.every(function(row,ri){return picks[ri]===row.answer;});
+st.picked=picks.slice();
+saveFmt(item.id,{picked:st.picked.slice(),judged:true,correct:st.correct});
+updateFormatsCount();applyJudged();
+});
+art.appendChild(checkBtn);art.appendChild(resultEl);art.appendChild(pointEl);
+refreshCheck();
+if(st.judged)applyJudged();
+container.appendChild(art);
+}
+function renderBuild(item,container){
+var st=getFmt(item.id);
+var chosen=(st.picked||[]).filter(function(v){return item.pool.indexOf(v)>=0;});
+var poolOrder=shuffled(item.pool,item.id);
+var art=el('article');art.dataset.format=item.id;
+var p=el('p');p.appendChild(el('b',null,item.id+'. '+item.stem));art.appendChild(p);
+var pointEl=makePoint(item);var resultEl=makeResult();
+var checkBtn=el('button','check','Check answer');checkBtn.type='button';
+var poolDiv=el('div','fmt-pool');
+var listLabel=el('p','fmt-label','Your list');
+var listEl=el('ol','fmt-yourlist');
+var emptyNote=el('p',null,'No steps chosen yet. Click pool items to add them, in order.');
+function savePartial(){saveFmt(item.id,{picked:chosen.slice(),judged:false,correct:false});}
+function render(){
+poolDiv.innerHTML='';
+poolOrder.forEach(function(v){
+if(chosen.indexOf(v)>=0)return;
+var btn=el('button','fmt-chip',v);btn.type='button';btn.disabled=st.judged;
+btn.addEventListener('click',function(){if(st.judged)return;chosen.push(v);savePartial();render();});
+poolDiv.appendChild(btn);
+});
+listEl.innerHTML='';
+chosen.forEach(function(v){
+var li=document.createElement('li');
+var btn=el('button',null,v);btn.type='button';btn.disabled=st.judged;
+btn.addEventListener('click',function(){if(st.judged)return;var i=chosen.indexOf(v);if(i>=0)chosen.splice(i,1);savePartial();render();});
+li.appendChild(btn);listEl.appendChild(li);
+});
+emptyNote.style.display=chosen.length?'none':'';
+checkBtn.disabled=st.judged||chosen.length===0;
+}
+function applyJudged(){
+render();
+var ans=el('div','fmt-answer');
+ans.appendChild(el('p','fmt-label','Correct order:'));
+var ol=el('ol');item.answer.forEach(function(v){ol.appendChild(el('li',null,v));});ans.appendChild(ol);
+art.insertBefore(ans,resultEl);
+showJudged(resultEl,pointEl,st.correct,'Correct \u2014 your list matches the correct order.','Incorrect \u2014 the correct order is shown above.');
+}
+checkBtn.addEventListener('click',function(){
+if(st.judged)return;
+st.judged=true;
+st.correct=chosen.length===item.answer.length&&item.answer.every(function(v,i){return chosen[i]===v;});
+st.picked=chosen.slice();
+saveFmt(item.id,{picked:st.picked.slice(),judged:true,correct:st.correct});
+updateFormatsCount();applyJudged();
+});
+art.appendChild(poolDiv);art.appendChild(listLabel);art.appendChild(listEl);art.appendChild(emptyNote);art.appendChild(checkBtn);art.appendChild(resultEl);art.appendChild(pointEl);
+render();
+if(st.judged)applyJudged();
+container.appendChild(art);
+}
+function renderDrag(item,container){
+var st=getFmt(item.id);
+var place=item.items.map(function(it,i){return(st.picked&&typeof st.picked[i]==='string')?st.picked[i]:'';});
+var chipOrder=shuffled(item.items,item.id);
+var selected=null;
+var art=el('article');art.dataset.format=item.id;
+var p=el('p');p.appendChild(el('b',null,item.id+'. '+item.stem));art.appendChild(p);
+var pointEl=makePoint(item);var resultEl=makeResult();
+var checkBtn=el('button','check','Check answer');checkBtn.type='button';
+var chipsLabel=el('p','fmt-label','Items \u2014 click an item, then click a box to place it.');
+var chipsDiv=el('div','fmt-chips');
+var targetsLabel=el('p','fmt-label','Targets');
+var targetsDiv=el('div','fmt-targets');
+function findItem(text){for(var i=0;i<item.items.length;i++)if(item.items[i].text===text)return i;return -1;}
+function savePartial(){saveFmt(item.id,{picked:place.slice(),judged:false,correct:false});}
+function render(){
+chipsDiv.innerHTML='';
+chipOrder.forEach(function(it){
+var idx=findItem(it.text);if(place[idx])return;
+var btn=el('button','fmt-chip',it.text);btn.type='button';btn.disabled=st.judged;
+if(selected===it.text)btn.classList.add('selected');
+btn.draggable=!st.judged;
+btn.addEventListener('click',function(){if(st.judged)return;selected=(selected===it.text)?null:it.text;render();});
+btn.addEventListener('dragstart',function(ev){ev.dataTransfer.setData('text/plain',it.text);});
+chipsDiv.appendChild(btn);
+});
+chipsDiv.ondragover=function(ev){if(!st.judged)ev.preventDefault();};
+chipsDiv.ondrop=function(ev){if(st.judged)return;ev.preventDefault();var t=ev.dataTransfer.getData('text/plain');var idx=findItem(t);if(idx>=0){place[idx]='';selected=null;savePartial();render();}};
+targetsDiv.innerHTML='';
+item.targets.forEach(function(target){
+var box=el('div','fmt-target');if(selected)box.classList.add('armed');
+box.appendChild(el('h3',null,target));
+var placedDiv=el('div','fmt-placed');box.appendChild(placedDiv);
+item.items.forEach(function(it){
+var idx=findItem(it.text);
+if(place[idx]!==target)return;
+var btn=el('button',null,it.text);btn.type='button';btn.disabled=st.judged;
+if(st.judged)btn.classList.add(place[idx]===it.target?'correct':'wrong');
+btn.draggable=!st.judged;
+btn.addEventListener('click',function(){if(st.judged)return;place[idx]='';savePartial();render();});
+btn.addEventListener('dragstart',function(ev){ev.dataTransfer.setData('text/plain',it.text);});
+placedDiv.appendChild(btn);
+});
+if(st.judged){
+item.items.forEach(function(it){
+var idx=findItem(it.text);
+if(it.target===target&&place[idx]!==target){var miss=el('button','missed',it.text);miss.type='button';miss.disabled=true;placedDiv.appendChild(miss);}
+});
+}
+box.addEventListener('click',function(ev){
+if(st.judged)return;
+if(ev.target&&ev.target.tagName==='BUTTON')return;
+if(!selected)return;
+var idx=findItem(selected);if(idx>=0){place[idx]=target;selected=null;savePartial();render();}
+});
+box.ondragover=function(ev){if(!st.judged)ev.preventDefault();};
+box.ondrop=function(ev){if(st.judged)return;ev.preventDefault();var t=ev.dataTransfer.getData('text/plain');var idx=findItem(t);if(idx>=0){place[idx]=target;selected=null;savePartial();render();}};
+targetsDiv.appendChild(box);
+});
+var placedCount=place.filter(function(v){return !!v;}).length;
+checkBtn.disabled=st.judged||placedCount===0;
+}
+function applyJudged(){
+render();
+var ans=el('div','fmt-answer');
+ans.appendChild(el('p','fmt-label','Correct placements:'));
+var ul=document.createElement('ul');
+item.targets.forEach(function(target){
+var names=item.items.filter(function(it){return it.target===target;}).map(function(it){return it.text;});
+ul.appendChild(el('li',null,target+': '+names.join('; ')));
+});
+ans.appendChild(ul);art.insertBefore(ans,resultEl);
+showJudged(resultEl,pointEl,st.correct,'Correct \u2014 every item is in the right place.','Incorrect \u2014 the correct placement for each item is shown in green.');
+}
+checkBtn.addEventListener('click',function(){
+if(st.judged)return;
+st.judged=true;
+st.correct=item.items.every(function(it,i){return place[i]===it.target;});
+st.picked=place.slice();
+saveFmt(item.id,{picked:st.picked.slice(),judged:true,correct:st.correct});
+updateFormatsCount();applyJudged();
+});
+art.appendChild(chipsLabel);art.appendChild(chipsDiv);art.appendChild(targetsLabel);art.appendChild(targetsDiv);art.appendChild(checkBtn);art.appendChild(resultEl);art.appendChild(pointEl);
+render();
+if(st.judged)applyJudged();
+container.appendChild(art);
+}
+fetch('formats.md').then(function(r){if(!r.ok)throw new Error('load');return r.text();}).then(function(text){
+var items=parseFormats(text);
+var list=document.getElementById('formats-list');
+if(!list)return;
+items.forEach(function(item){
+if(item.type==='options')renderOptions(item,list);
+else if(item.type==='build')renderBuild(item,list);
+else renderDrag(item,list);
+});
+updateFormatsCount();
+}).catch(function(){var list=document.getElementById('formats-list');if(list)list.textContent='Could not load new exam formats.';});
+updateFormatsCount();
 })();
 </script>
 </body>
