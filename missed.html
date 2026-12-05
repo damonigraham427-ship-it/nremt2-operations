@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NREMT #2 — Operations — Missed questions</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:0;background:#f6f7f9;color:#111}
+header{max-width:760px;margin:0 auto;padding:28px 16px 8px}
+h1{font-size:28px;margin:0 0 8px}
+p.lede{margin:0 0 12px;color:#444}
+nav a{margin-right:14px}
+main{max-width:760px;margin:0 auto;padding:8px 16px 48px}
+article{background:#fff;border:1px solid #e3e5e8;border-radius:10px;padding:16px 18px;margin:14px 0}
+article p{margin:0 0 10px;line-height:1.55}
+.choices{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+button.choice{display:block;width:100%;box-sizing:border-box;text-align:left;font:inherit;line-height:1.5;padding:10px 12px;background:#fff;border:1px solid #c9ced6;border-radius:8px;cursor:pointer}
+button.choice:hover:not(:disabled){border-color:#111;background:#f0f2f5}
+button.choice.selected{background:#cfe2ff;border-color:#0d6efd}
+button.choice.selected:hover{background:#cfe2ff;border-color:#0d6efd}
+button.choice.correct{background:#198754;border-color:#146c43;color:#fff}
+button.choice.wrong{background:#dc3545;border-color:#b02a37;color:#fff}
+button.choice.missed{outline:3px solid #198754;outline-offset:1px;background:#eaf7ee;border-color:#198754}
+button.choice:disabled{opacity:1;cursor:default}
+button.check{font:inherit;padding:8px 14px;border:1px solid #111;border-radius:8px;background:#111;color:#fff;cursor:pointer;margin:0 0 10px}
+button.check:disabled{opacity:.45;cursor:default}
+p.point{margin:10px 0 0;padding-top:10px;border-top:1px solid #eee}
+#count{color:#555}
+.sync-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:960px;margin:0 auto .5rem;padding:.5rem .75rem;border:1px solid #ddd;border-radius:8px;background:#f9fafb;font-size:.9rem}.sync-bar button{cursor:pointer;padding:.35rem .75rem;border:1px solid #222;border-radius:6px;background:#222;color:#fff}
+</style>
+</head>
+<body>
+<header>
+<h1>NREMT #2 — Operations — Missed questions</h1>
+<p><a href="https://damonigraham427-ship-it.github.io/nremt2/">← NREMT #2</a></p>
+<p id="count">Loading…</p>
+</header>
+<main id="list"><p id="empty" hidden>No missed questions yet.</p></main>
+<script src="sync.js?v=1"></script>
+<script>
+(function(){
+var KEY='nremt2-state-v2-operations';
+if('scrollRestoration' in history){history.scrollRestoration='manual';}
+var state={questions:{},scrollY:0};
+var scrollTouched=false;
+try{var saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved&&typeof saved==='object'){if(saved.questions&&typeof saved.questions==='object')state.questions=saved.questions;if(typeof saved.scrollY==='number')state.scrollY=saved.scrollY;}}catch(e){}
+function readStored(){try{var r=localStorage.getItem(KEY);if(!r){return null;}var p=JSON.parse(r);if(p&&typeof p==='object'){return p;}}catch(e){}return null;}
+function betterQuestion(mine,theirs){if(!theirs){return mine;}if(!mine){return theirs;}if(theirs.judged&&!mine.judged){return theirs;}return mine;}
+function save(){try{var stored=readStored();var storedQuestions=(stored&&stored.questions&&typeof stored.questions==='object')?stored.questions:{};var merged={questions:{},scrollY:state.scrollY};var allKeys={};Object.keys(storedQuestions).forEach(function(k){allKeys[k]=true;});Object.keys(state.questions).forEach(function(k){allKeys[k]=true;});Object.keys(allKeys).forEach(function(k){var m=betterQuestion(state.questions[k],storedQuestions[k]);if(m){merged.questions[k]=m;}});if(stored&&!scrollTouched&&typeof stored.scrollY==='number'){merged.scrollY=stored.scrollY;}Object.keys(merged.questions).forEach(function(k){state.questions[k]=merged.questions[k];});state.scrollY=merged.scrollY;localStorage.setItem(KEY,JSON.stringify(merged));}catch(e){}}
+function getState(id){if(!state.questions[id])state.questions[id]={picked:[],judged:false,correct:false};return state.questions[id];}
+var scrollPending=false;
+window.addEventListener('scroll',function(){state.scrollY=window.scrollY||0;scrollTouched=true;if(!scrollPending){scrollPending=true;requestAnimationFrame(function(){scrollPending=false;save();});}},{passive:true});
+window.addEventListener('beforeunload',function(){state.scrollY=window.scrollY||0;save();});
+function updateCount(missed,total){document.getElementById('count').textContent='Missed: '+missed+' of '+total;var empty=document.getElementById('empty');if(empty)empty.hidden=missed!==0;}
+fetch('questions.md').then(function(r){if(!r.ok)throw new Error('Failed to load questions.md');return r.text();}).then(function(text){
+var list=document.getElementById('list');
+var blocks=text.split(/\n\s*\n/);
+var total=0,missed=0;
+blocks.forEach(function(block){
+var lines=block.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+if(!lines.length||!/^Q\d+\./.test(lines[0]))return;
+var qm=/^Q(\d+)\.\s*(.*)$/.exec(lines[0]);
+if(!qm)return;
+var qid=qm[1];
+var stemParts=[qm[2]];
+var i=1;
+while(i<lines.length&&!/^[A-E]\.\s/.test(lines[i])&&!/^Answer:/.test(lines[i])&&!/^Point:/.test(lines[i])){stemParts.push(lines[i]);i++;}
+var stem=stemParts.join(' ');
+var choices=lines.filter(function(l){return /^[A-E]\.\s/.test(l);});
+var answerLine=lines.filter(function(l){return /^Answer:/.test(l);})[0]||'';
+var pointLine=lines.filter(function(l){return /^Point:/.test(l);})[0]||'';
+var correct=(answerLine.replace(/^Answer:\s*/,'').match(/[A-E]/g)||[]);
+var isMulti=correct.length>1;
+var qState=getState(qid);
+total++;
+if(!(qState.judged&&!qState.correct))return;
+missed++;
+var attempt={picked:[],judged:false,correct:false};
+var art=document.createElement('article');
+art.dataset.question=qid;
+var p=document.createElement('p');
+var b=document.createElement('b');
+b.textContent='Q'+qid+'. '+stem;
+p.appendChild(b);
+art.appendChild(p);
+var choicesDiv=document.createElement('div');
+choicesDiv.className='choices';
+art.appendChild(choicesDiv);
+var buttons={};
+var checkBtn=null;
+var pointEl=document.createElement('p');
+pointEl.className='point';
+pointEl.textContent=pointLine;
+pointEl.hidden=true;
+function applyJudged(){Object.keys(buttons).forEach(function(letter){var btn=buttons[letter];var isCorrect=correct.indexOf(letter)>=0;var isPicked=attempt.picked.indexOf(letter)>=0;btn.classList.remove('selected');if(isCorrect&&isPicked)btn.classList.add('correct');else if(isCorrect)btn.classList.add('missed');else if(isPicked)btn.classList.add('wrong');btn.disabled=true;});if(checkBtn)checkBtn.disabled=true;pointEl.hidden=false;}
+function resetAttempt(){attempt.picked=[];attempt.judged=false;attempt.correct=false;Object.keys(buttons).forEach(function(letter){var btn=buttons[letter];btn.disabled=false;btn.classList.remove('correct','wrong','missed','selected');});if(checkBtn)checkBtn.disabled=true;pointEl.hidden=true;}
+function judge(){if(attempt.judged)return;attempt.judged=true;attempt.correct=attempt.picked.length===correct.length&&correct.every(function(l){return attempt.picked.indexOf(l)>=0;});state.questions[qid]={picked:attempt.picked.slice(),judged:true,correct:attempt.correct};save();if(attempt.correct){art.remove();missed--;updateCount(missed,total);}else{applyJudged();setTimeout(resetAttempt,2000);}}
+choices.forEach(function(c){var letter=c.charAt(0);var btn=document.createElement('button');btn.type='button';btn.className='choice';btn.dataset.letter=letter;btn.textContent=c;btn.addEventListener('click',function(){if(attempt.judged)return;if(isMulti){var idx=attempt.picked.indexOf(letter);if(idx>=0){attempt.picked.splice(idx,1);btn.classList.remove('selected');}else{attempt.picked.push(letter);btn.classList.add('selected');}if(checkBtn)checkBtn.disabled=attempt.picked.length===0;}else{attempt.picked=[letter];judge();}});buttons[letter]=btn;choicesDiv.appendChild(btn);});
+if(isMulti){checkBtn=document.createElement('button');checkBtn.type='button';checkBtn.className='check';checkBtn.textContent='Check answer';checkBtn.disabled=true;checkBtn.addEventListener('click',judge);art.appendChild(checkBtn);}
+art.appendChild(pointEl);
+list.appendChild(art);
+});
+updateCount(missed,total);
+if(state.scrollY){window.scrollTo(0,state.scrollY);requestAnimationFrame(function(){window.scrollTo(0,state.scrollY);});setTimeout(function(){window.scrollTo(0,state.scrollY);},100);}
+}).catch(function(){document.getElementById('count').textContent='Could not load questions.';var empty=document.getElementById('empty');if(empty)empty.hidden=false;});
+})();
+</script>
+</body>
+</html>
