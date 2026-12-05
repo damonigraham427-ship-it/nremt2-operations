@@ -57,9 +57,9 @@ var blocks=text.trim().split(/\n\s*\n/);
 var list=document.getElementById('list');
 var total=0,judgedCount=0;
 function updateProgress(){document.getElementById('count').textContent='Answered: '+judgedCount+' of '+total;}
-for(var bi=0;bi<blocks.length;bi++){
-var lines=blocks[bi].split('\n').map(function(s){return s.trim();}).filter(Boolean);
-if(!/^Q\d+\./.test(lines[0]||''))continue;
+blocks.forEach(function(block){
+var lines=block.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+if(!/^Q\d+\./.test(lines[0]||''))return;
 var qm=/^Q(\d+)\./.exec(lines[0]);
 var qid=qm?qm[1]:String(total+1);
 var stemParts=[lines[0].replace(/^Q\d+\.\s*/,'')];
@@ -149,7 +149,7 @@ art.appendChild(pointEl);
 if(qState.picked){qState.picked.forEach(function(l){if(buttons[l])buttons[l].classList.add('selected');});}
 if(qState.judged)applyJudged();
 list.appendChild(art);
-}
+});
 updateProgress();
 if(state.scrollY){window.scrollTo(0,state.scrollY);requestAnimationFrame(function(){window.scrollTo(0,state.scrollY);});setTimeout(function(){window.scrollTo(0,state.scrollY);},100);}
 }).catch(function(){document.getElementById('count').textContent='Could not load questions.';});
