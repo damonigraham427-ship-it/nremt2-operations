@@ -17,6 +17,7 @@ article p{margin:0 0 10px;line-height:1.55}
 button.choice{display:block;width:100%;box-sizing:border-box;text-align:left;font:inherit;line-height:1.5;padding:10px 12px;background:#fff;border:1px solid #c9ced6;border-radius:8px;cursor:pointer}
 button.choice:hover:not(:disabled){border-color:#111;background:#f0f2f5}
 button.choice.selected{background:#cfe2ff;border-color:#0d6efd}
+button.choice.selected:hover{background:#cfe2ff;border-color:#0d6efd}
 button.choice.correct{background:#198754;border-color:#146c43;color:#fff}
 button.choice.wrong{background:#dc3545;border-color:#b02a37;color:#fff}
 button.choice.missed{outline:3px solid #198754;outline-offset:1px;background:#eaf7ee;border-color:#198754}
@@ -43,7 +44,6 @@ p.point{margin:10px 0 0;padding-top:10px;border-top:1px solid #eee}
 <script>
 (function(){
 var KEY='nremt2-state-v1';
-try{if(new URLSearchParams(location.search).get('reset')==='1'){localStorage.removeItem(KEY);}}catch(e){}
 if('scrollRestoration' in history){history.scrollRestoration='manual';}
 var state={questions:{},scrollY:0};
 try{var saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved&&typeof saved==='object'){if(saved.questions&&typeof saved.questions==='object')state.questions=saved.questions;if(typeof saved.scrollY==='number')state.scrollY=saved.scrollY;}}catch(e){}
