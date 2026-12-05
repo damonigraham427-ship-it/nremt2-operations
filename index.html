@@ -27,6 +27,7 @@ button.check:disabled{opacity:.45;cursor:default}
 p.point{margin:10px 0 0;padding-top:10px;border-top:1px solid #eee}
 #count{color:#555}
 .sync-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:960px;margin:0 auto .5rem;padding:.5rem .75rem;border:1px solid #ddd;border-radius:8px;background:#f9fafb;font-size:.9rem}.sync-bar button{cursor:pointer;padding:.35rem .75rem;border:1px solid #222;border-radius:6px;background:#222;color:#fff}
+  button#reset-test{font:inherit;padding:8px 14px;border:1px solid #111;border-radius:8px;background:#fff;color:#111;cursor:pointer;margin:0 0 10px}
 section#formats{max-width:760px;margin:0 auto;padding:8px 16px 48px}
 section#formats h2{font-size:22px;margin:8px 0 4px}
 #formats-count{color:#555}
@@ -78,6 +79,7 @@ p.fmt-result.wrong{color:#b02a37}
 </nav>
 <p><a href="https://damonigraham427-ship-it.github.io/exams/exams.html">← Exams</a></p>
 <p id="count">Loading…</p>
+  <button id="reset-test" type="button">Reset test</button>
 </header>
 <main id="list"></main>
 <section id="formats">
@@ -149,7 +151,8 @@ countEl.textContent='Answered: '+answered+' of '+m[1];
 }
 }catch(err){}
 });
-fetch('questions.md').then(function(r){return r.text();}).then(function(text){
+var resetBtn=document.getElementById('reset-test');if(resetBtn){resetBtn.addEventListener('click',function(){if(!confirm('Reset this test? All your saved answers for this subject will be cleared.'))return;state.questions={};state.scrollY=0;try{localStorage.setItem(KEY,JSON.stringify({questions:{},scrollY:0}));}catch(e){}setTimeout(function(){location.reload();},1400);});}
+  fetch('questions.md').then(function(r){return r.text();}).then(function(text){
 var blocks=text.trim().split(/\n\s*\n/);
 var list=document.getElementById('list');
 var total=0,judgedCount=0;
@@ -171,6 +174,7 @@ var isMulti=correct.length>1;
 var qState=getState(qid);
 if(qState.judged)judgedCount++;
 total++;
+  if(qState.judged)return;
 var art=document.createElement('article');
 art.dataset.question=qid;
 var p=document.createElement('p');
