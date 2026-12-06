@@ -26,9 +26,8 @@ button.check{font:inherit;padding:8px 14px;border:1px solid #111;border-radius:8
 button.check:disabled{opacity:.45;cursor:default}
 p.point{margin:10px 0 0;padding-top:10px;border-top:1px solid #eee}
 #count{color:#555}
-.sync-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:960px;margin:0 auto .5rem;padding:.5rem .75rem;border:1px solid #ddd;border-radius:8px;background:#f9fafb;font-size:.9rem}
-.sync-bar button{cursor:pointer;padding:.35rem .75rem;border:1px solid #222;border-radius:6px;background:#222;color:#fff}
-button#reset-test{font:inherit;padding:8px 14px;border:1px solid #111;border-radius:8px;background:#fff;color:#111;cursor:pointer;margin:0 0 10px}
+.sync-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:960px;margin:0 auto .5rem;padding:.5rem .75rem;border:1px solid #ddd;border-radius:8px;background:#f9fafb;font-size:.9rem}.sync-bar button{cursor:pointer;padding:.35rem .75rem;border:1px solid #222;border-radius:6px;background:#222;color:#fff}
+  button#reset-test{font:inherit;padding:8px 14px;border:1px solid #111;border-radius:8px;background:#fff;color:#111;cursor:pointer;margin:0 0 10px}
 .fmt-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-top:1px solid #eee}
 .fmt-row:first-of-type{border-top:0}
 .fmt-row .fmt-finding{flex:1;line-height:1.5}
@@ -61,263 +60,339 @@ button.fmt-chip:disabled{opacity:1;cursor:default}
 .fmt-target .fmt-placed button.missed{outline:3px solid #198754;outline-offset:1px;background:#eaf7ee;border-color:#198754}
 .fmt-target .fmt-placed button:disabled{opacity:1;cursor:default}
 p.fmt-result{font-weight:700;margin:10px 0 0}
+p.fmt-result.correct{color:#146c43}
+p.fmt-result.wrong{color:#b02a37}
 .fmt-correct{display:block;margin-top:6px;color:#146c43;font-weight:700}
-.fmt-answer{margin:10px 0 0}
-.fmt-answer ol{margin:6px 0 0;padding-left:22px;line-height:1.55}
+.fmt-answer{margin:10px 0 0;padding-top:10px;border-top:1px solid #eee}
 </style>
 </head>
 <body>
 <header>
 <h1>NREMT #2 — Operations</h1>
-<p class="lede">Tap an answer to check it. Correct answers turn green; wrong answers turn red and show the right answer. Use the reset button to clear your results and start over.</p>
-<nav><a href="../">← Exams</a><a href="missed.html">Review missed</a><a href="correct.html">Review correct</a></nav>
-<p id="count"></p>
-<p><button id="reset-test" type="button">Reset test</button></p>
+<p class="lede">Pocket Prep review:</p>
+<nav>
+<a href="https://study.pocketprep.com/quiz/lY7JAoF4Wk">Quiz 1</a>
+<a href="https://study.pocketprep.com/quiz/YIXBEKhzJf">Quiz 2</a>
+<a href="https://study.pocketprep.com/quiz/FPPe3N8BO5">Quiz 3</a>
+</nav>
+<p><a href="https://damonigraham427-ship-it.github.io/exams/exams.html">← Exams</a></p>
+<p id="count">Loading…</p>
+  <button id="reset-test" type="button">Reset test</button>
 </header>
-<div id="sync-bar" class="sync-bar" hidden><span id="sync-status">Cloud sync: connecting…</span><button id="sync-now" type="button">Sync now</button></div>
-<main id="questions"></main>
-<script src="sync.js"></script>
+<main id="list"></main>
+<script src="sync.js?v=1"></script>
 <script>
-const KEY='nremt2-state-v2-operations';
-let state;
-try{state=JSON.parse(localStorage.getItem(KEY))||{questions:{}}}catch(e){state={questions:{}}}
-if(!state||typeof state!=='object') state={questions:{}};
-if(!state.questions) state.questions={};
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
-function splitRows(text){return text.split(/\r?\n/).map(function(s){return s.trim()}).filter(Boolean)}
-function parseQuestions(text){
-  const blocks=text.trim().split(/\n\s*\n/);
-  const out=[];
-  for(const block of blocks){
-    const lines=splitRows(block);
-    if(!lines.length) continue;
-    const m=lines[0].match(/^Q(\d+)\.\s*(.*)$/);
-    if(!m) continue;
-    const num=+m[1];
-    let rest=m[2];
-    const fm=rest.match(/^\[(OPTIONS TABLE|BUILD LIST|DRAG AND DROP - LABEL|DRAG AND DROP)\]\s*(.*)$/);
-    if(fm){
-      const type=fm[1];
-      const stemParts=[fm[2]];
-      let i=1;
-      while(i<lines.length && !/^(Columns|Targets|Labels|Options|Answer order|Point):/.test(lines[i]) && !lines[i].startsWith('- ') && !/^\d+\.\s/.test(lines[i])){stemParts.push(lines[i]);i++;}
-      const stem=stemParts.join(' ').trim();
-      let point='';
-      const pi=lines.findIndex(function(l){return l.startsWith('Point:')});
-      if(pi>=0){point=lines.slice(pi).join(' ').replace(/^Point:\s*/,'').trim();}
-      const fmt={type:type,stem:stem};
-      if(type==='OPTIONS TABLE'||type==='DRAG AND DROP - LABEL'){
-        const headerName=type==='OPTIONS TABLE'?'Columns:':'Labels:';
-        const hi=lines.findIndex(function(l){return l.startsWith(headerName)});
-        fmt.choices=hi>=0?lines[hi].slice(headerName.length).split('|').map(function(s){return s.trim()}).filter(Boolean):[];
-        fmt.rows=[];
-        for(const l of lines){if(l.startsWith('- ')&&l.indexOf(' => ')>0){const parts=l.slice(2).split(' => ');fmt.rows.push({text:parts[0].trim(),correct:parts.slice(1).join(' => ').trim()});}}
-      } else if(type==='BUILD LIST'){
-        fmt.options=[];fmt.answer=[];
-        let mode='options';
-        for(const l of lines){
-          if(l.startsWith('Options:')){mode='options';continue;}
-          if(l.startsWith('Answer order:')){mode='answer';continue;}
-          if(l.startsWith('Point:')) break;
-          if(mode==='options'&&l.startsWith('- ')) fmt.options.push(l.slice(2).trim());
-          if(mode==='answer'){const am=l.match(/^\d+\.\s*(.*)$/);if(am) fmt.answer.push(am[1].trim());}
-        }
-      } else if(type==='DRAG AND DROP'){
-        const hi=lines.findIndex(function(l){return l.startsWith('Targets:')});
-        fmt.targets=hi>=0?lines[hi].slice('Targets:'.length).split('|').map(function(s){return s.trim()}).filter(Boolean):[];
-        fmt.rows=[];
-        for(const l of lines){if(l.startsWith('- ')&&l.indexOf(' => ')>0){const parts=l.slice(2).split(' => ');fmt.rows.push({text:parts[0].trim(),correct:parts.slice(1).join(' => ').trim()});}}
-      }
-      out.push({num:num,format:fmt,point:point});
-      continue;
-    }
-    const stemLines=[];let i=0;
-    while(i<lines.length && !/^[A-E]\.\s/.test(lines[i]) && !lines[i].startsWith('Answer:') && !lines[i].startsWith('Point:')){stemLines.push(lines[i]);i++;}
-    const choices=[];
-    while(i<lines.length && /^[A-E]\.\s/.test(lines[i])){choices.push({letter:lines[i][0],text:lines[i].slice(2).trim()});i++;}
-    const answerLine=lines.find(function(l){return l.startsWith('Answer:')});
-    const answer=answerLine?answerLine.replace(/^Answer:\s*/,'').split(',').map(function(s){return s.trim()}).filter(Boolean):[];
-    const pointLine=lines.find(function(l){return l.startsWith('Point:')});
-    const point=pointLine?pointLine.replace(/^Point:\s*/,''):'';
-    out.push({num:num,stem:stemLines.join(' '),choices:choices,answer:answer,point:point});
-  }
-  return out;
+(function(){
+var KEY='nremt2-state-v2-operations';
+if('scrollRestoration' in history){history.scrollRestoration='manual';}
+var state={questions:{},scrollY:0};
+var scrollTouched=false;
+try{var saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved&&typeof saved==='object'){if(saved.questions&&typeof saved.questions==='object')state.questions=saved.questions;if(typeof saved.scrollY==='number')state.scrollY=saved.scrollY;}}catch(e){}
+function readStored(){
+try{
+var r=localStorage.getItem(KEY);
+if(!r){return null;}
+var p=JSON.parse(r);
+if(p&&typeof p==='object'){return p;}
+}catch(e){}
+return null;
 }
-function showPoint(art,point,resultText){
-  if(resultText){const r=document.createElement('p');r.className='fmt-result';r.textContent=resultText;art.appendChild(r);}
-  if(point){const p=document.createElement('p');p.className='point';p.textContent='Point: '+point;art.appendChild(p);}
+function betterQuestion(mine,theirs){
+if(!theirs){return mine;}
+if(!mine){return theirs;}
+if(theirs.judged&&!mine.judged){return theirs;}
+return mine;
 }
-function judgeRowChoices(art,fmt,sel){
-  const correct=fmt.rows.every(function(r,i){return sel[i]===r.correct});
-  art.querySelectorAll('.fmt-row').forEach(function(rowEl,ri){
-    const btns=rowEl.querySelectorAll('button.fmt-opt');
-    btns.forEach(function(b){
-      b.disabled=true;
-      if(b.textContent===sel[ri]) b.classList.add(sel[ri]===fmt.rows[ri].correct?'correct':'wrong');
-      if(sel[ri]!==fmt.rows[ri].correct && b.textContent===fmt.rows[ri].correct) b.classList.add('missed');
-    });
-    if(sel[ri]!==fmt.rows[ri].correct){const s=document.createElement('span');s.className='fmt-correct';s.textContent='Correct: '+fmt.rows[ri].correct;rowEl.appendChild(s);}
-  });
-  return correct;
-}
-function renderFormat(art,q,qid,st){
-  const fmt=q.format;
-  const stem=document.createElement('p');stem.textContent='Q'+q.num+'. '+fmt.stem;art.appendChild(stem);
-  if(fmt.type==='OPTIONS TABLE'||fmt.type==='DRAG AND DROP - LABEL'){
-    const rows=fmt.rows;
-    let sel=Array.isArray(st&&st.picked)?st.picked.slice():rows.map(function(){return null});
-    while(sel.length<rows.length) sel.push(null);
-    const check=document.createElement('button');check.type='button';check.className='check';check.textContent='Check answer';check.disabled=true;
-    const updateCheck=function(){check.disabled=!sel.every(function(v){return v!=null})};
-    rows.forEach(function(row,ri){
-      const rowEl=document.createElement('div');rowEl.className='fmt-row';
-      const txt=document.createElement('span');txt.className='fmt-finding';txt.textContent=row.text;rowEl.appendChild(txt);
-      const opts=document.createElement('div');opts.className='fmt-opts';
-      fmt.choices.forEach(function(ch){
-        const b=document.createElement('button');b.type='button';b.className='fmt-opt';b.textContent=ch;
-        if(sel[ri]===ch) b.classList.add('selected');
-        b.addEventListener('click',function(){sel[ri]=ch;opts.querySelectorAll('button').forEach(function(x){x.classList.toggle('selected',x===b)});state.questions[qid]={picked:sel.slice(),judged:false,correct:false};save();updateCheck();});
-        opts.appendChild(b);
-      });
-      rowEl.appendChild(opts);art.appendChild(rowEl);
-    });
-    art.appendChild(check);updateCheck();
-    check.addEventListener('click',function(){
-      const correct=judgeRowChoices(art,fmt,sel);
-      state.questions[qid]={picked:sel.slice(),judged:true,correct:correct};save();
-      check.disabled=true;
-      showPoint(art,q.point,correct?'Correct':'Incorrect');
-    });
-  } else if(fmt.type==='BUILD LIST'){
-    let list=Array.isArray(st&&st.picked)?st.picked.slice():[];
-    list=list.filter(function(x){return fmt.options.indexOf(x)>=0});
-    const pool=document.createElement('div');pool.className='fmt-pool';
-    const listLabel=document.createElement('p');listLabel.className='fmt-label';listLabel.textContent='Your list';
-    const ol=document.createElement('ol');ol.className='fmt-yourlist';
-    const check=document.createElement('button');check.type='button';check.className='check';check.textContent='Check answer';check.disabled=true;
-    const renderAll=function(){
-      pool.innerHTML='';ol.innerHTML='';
-      fmt.options.forEach(function(opt){if(list.indexOf(opt)<0){const b=document.createElement('button');b.type='button';b.className='fmt-chip';b.textContent=opt;b.addEventListener('click',function(){list.push(opt);state.questions[qid]={picked:list.slice(),judged:false,correct:false};save();renderAll();});pool.appendChild(b);}});
-      list.forEach(function(opt){const li=document.createElement('li');const b=document.createElement('button');b.type='button';b.textContent=opt;b.addEventListener('click',function(){list=list.filter(function(x){return x!==opt});state.questions[qid]={picked:list.slice(),judged:false,correct:false};save();renderAll();});li.appendChild(b);ol.appendChild(li);});
-      check.disabled=list.length!==fmt.options.length;
-    };
-    art.appendChild(pool);art.appendChild(listLabel);art.appendChild(ol);art.appendChild(check);renderAll();
-    check.addEventListener('click',function(){
-      const correct=list.length===fmt.answer.length&&list.every(function(x,i){return x===fmt.answer[i]});
-      state.questions[qid]={picked:list.slice(),judged:true,correct:correct};save();
-      check.disabled=true;
-      pool.querySelectorAll('button').forEach(function(b){b.disabled=true});
-      ol.querySelectorAll('button').forEach(function(b){b.disabled=true});
-      if(!correct){const d=document.createElement('div');d.className='fmt-answer';d.innerHTML='<strong>Correct order:</strong>';const o=document.createElement('ol');fmt.answer.forEach(function(a){const li=document.createElement('li');li.textContent=a;o.appendChild(li)});d.appendChild(o);art.appendChild(d);}
-      showPoint(art,q.point,correct?'Correct':'Incorrect');
-    });
-  } else if(fmt.type==='DRAG AND DROP'){
-    const items=fmt.rows.map(function(r){return r.text});
-    const key={};fmt.rows.forEach(function(r){key[r.text]=r.correct});
-    let placed=Array.isArray(st&&st.picked)?st.picked.slice():items.map(function(){return null});
-    while(placed.length<items.length) placed.push(null);
-    let selected=null;
-    const pool=document.createElement('div');pool.className='fmt-chips';
-    const targetsEl=document.createElement('div');targetsEl.className='fmt-targets';
-    const check=document.createElement('button');check.type='button';check.className='check';check.textContent='Check answer';check.disabled=true;
-    const renderAll=function(){
-      pool.innerHTML='';targetsEl.innerHTML='';
-      items.forEach(function(item,idx){if(!placed[idx]){const b=document.createElement('button');b.type='button';b.className='fmt-chip';b.textContent=item;if(selected===idx) b.classList.add('selected');b.addEventListener('click',function(){selected=selected===idx?null:idx;renderAll();});pool.appendChild(b);}});
-      fmt.targets.forEach(function(t){
-        const box=document.createElement('div');box.className='fmt-target';if(selected!=null) box.classList.add('armed');
-        const h=document.createElement('h3');h.textContent=t;box.appendChild(h);
-        const placedEl=document.createElement('div');placedEl.className='fmt-placed';
-        items.forEach(function(item,idx){if(placed[idx]===t){const b=document.createElement('button');b.type='button';b.textContent=item;b.addEventListener('click',function(ev){ev.stopPropagation();placed[idx]=null;state.questions[qid]={picked:placed.slice(),judged:false,correct:false};save();renderAll();});placedEl.appendChild(b);}});
-        box.appendChild(placedEl);
-        box.addEventListener('click',function(){if(selected==null) return;placed[selected]=t;selected=null;state.questions[qid]={picked:placed.slice(),judged:false,correct:false};save();renderAll();});
-        targetsEl.appendChild(box);
-      });
-      check.disabled=!placed.every(function(v){return v!=null});
-    };
-    art.appendChild(pool);art.appendChild(targetsEl);art.appendChild(check);renderAll();
-    check.addEventListener('click',function(){
-      const correct=items.every(function(item,idx){return placed[idx]===key[item]});
-      state.questions[qid]={picked:placed.slice(),judged:true,correct:correct};save();
-      check.disabled=true;
-      pool.querySelectorAll('button').forEach(function(b){b.disabled=true});
-      targetsEl.querySelectorAll('.fmt-target').forEach(function(box){
-        const t=box.querySelector('h3').textContent;
-        box.querySelectorAll('.fmt-placed button').forEach(function(b){
-          b.disabled=true;
-          b.classList.add(placed[items.indexOf(b.textContent)]===key[b.textContent]?'correct':'wrong');
-          if(placed[items.indexOf(b.textContent)]!==key[b.textContent]) b.classList.add('missed');
-        });
-        if(!correct){
-          const good=items.filter(function(it){return key[it]===t});
-          const s=document.createElement('span');s.className='fmt-correct';s.textContent='Correct: '+(good.join(', ')||'—');box.appendChild(s);
-        }
-      });
-      showPoint(art,q.point,correct?'Correct':'Incorrect');
-    });
-  }
-}
-function applyJudged(art,q,picked){
-  const btns=art.querySelectorAll('button.choice');
-  btns.forEach(function(btn){
-    const letter=btn.textContent.trim()[0];
-    btn.disabled=true;
-    if(q.answer.includes(letter)) btn.classList.add('correct');
-    if(picked.includes(letter)&&!q.answer.includes(letter)) btn.classList.add('wrong');
-    if(!picked.includes(q.answer[0])&&letter===q.answer[0]) btn.classList.add('missed');
-  });
-  const p=document.createElement('p');p.className='point';p.textContent='Point: '+q.point;art.appendChild(p);
-}
-fetch('questions.md').then(function(r){return r.text()}).then(function(text){
-  const questions=parseQuestions(text);
-  const list=document.getElementById('questions');
-  const countEl=document.getElementById('count');
-  let total=0,answered=0;
-  for(const q of questions){
-    total++;
-    const qid=String(q.num);
-    const qState=state.questions[qid];
-    if(qState&&qState.judged){answered++;continue;}
-    const art=document.createElement('article');
-    if(q.format){renderFormat(art,q,qid,qState);list.appendChild(art);continue;}
-    const p=document.createElement('p');p.textContent='Q'+q.num+'. '+q.stem;art.appendChild(p);
-    const choicesEl=document.createElement('div');choicesEl.className='choices';
-    const isMulti=q.answer.length>1;
-    let picked=Array.isArray(qState&&qState.picked)?qState.picked.slice():[];
-    const check=document.createElement('button');check.type='button';check.className='check';check.textContent='Check answer';check.disabled=true;
-    function judge(){
-      const correct=picked.length===q.answer.length&&q.answer.every(function(a){return picked.includes(a)});
-      state.questions[qid]={picked:picked.slice(),judged:true,correct:correct};save();
-      check.disabled=true;
-      applyJudged(art,q,picked);
-    }
-    q.choices.forEach(function(choice){
-      const btn=document.createElement('button');btn.type='button';btn.className='choice';btn.textContent=choice.letter+'. '+choice.text;
-      if(picked.includes(choice.letter)) btn.classList.add('selected');
-      btn.addEventListener('click',function(){
-        if(isMulti){
-          if(picked.includes(choice.letter)){picked=picked.filter(function(x){return x!==choice.letter});btn.classList.remove('selected');}else{picked.push(choice.letter);btn.classList.add('selected');}
-          state.questions[qid]={picked:picked.slice(),judged:false,correct:false};save();
-          check.disabled=picked.length===0;
-        }else{
-          picked=[choice.letter];
-          state.questions[qid]={picked:picked.slice(),judged:true,correct:choice.letter===q.answer[0]};save();
-          art.querySelectorAll('button.choice').forEach(function(b){b.disabled=true});
-          applyJudged(art,q,picked);
-        }
-      });
-      choicesEl.appendChild(btn);
-    });
-    art.appendChild(choicesEl);
-    if(isMulti){check.disabled=picked.length===0;check.addEventListener('click',judge);art.appendChild(check);}
-    list.appendChild(art);
-  }
-  countEl.textContent='Answered: '+answered+' of '+total;
-}).catch(function(){document.getElementById('questions').textContent='Could not load questions.md';});
-document.getElementById('reset-test').addEventListener('click',function(){
-  if(!confirm('Clear all answers and start over? This cannot be undone.')) return;
-  try{localStorage.removeItem(KEY)}catch(e){}
-  location.reload();
+function save(){try{
+var stored=readStored();
+var storedQuestions=(stored&&stored.questions&&typeof stored.questions==='object')?stored.questions:{};
+var merged={questions:{},scrollY:state.scrollY};
+var allKeys={};
+Object.keys(storedQuestions).forEach(function(k){allKeys[k]=true;});
+Object.keys(state.questions).forEach(function(k){allKeys[k]=true;});
+Object.keys(allKeys).forEach(function(k){
+var m=betterQuestion(state.questions[k],storedQuestions[k]);
+if(m){merged.questions[k]=m;}
 });
+if(stored&&!scrollTouched&&typeof stored.scrollY==='number'){merged.scrollY=stored.scrollY;}
+Object.keys(merged.questions).forEach(function(k){state.questions[k]=merged.questions[k];});
+state.scrollY=merged.scrollY;
+localStorage.setItem(KEY,JSON.stringify(merged));
+}catch(e){}}
+function getState(id){if(!state.questions[id])state.questions[id]={picked:[],judged:false,correct:false};return state.questions[id];}
+function parseFormat(lines,qm){
+var fm=/^\[(OPTIONS TABLE|BUILD LIST|DRAG AND DROP - LABEL|DRAG AND DROP)\]\s*(.*)$/.exec(qm[2]);
+if(!fm)return null;
+var type=fm[1];
+var stemParts=[fm[2]];
+var i=1;
+while(i<lines.length&&!/^(Columns|Targets|Labels|Options|Answer order|Point):/.test(lines[i])&&lines[i].indexOf('- ')!==0&&!/^\d+\.\s/.test(lines[i])){stemParts.push(lines[i]);i++;}
+var pointLine='';
+lines.forEach(function(l){if(/^Point:/.test(l))pointLine=l;});
+var fmt={type:type,stem:stemParts.join(' '),point:pointLine};
+if(type==='OPTIONS TABLE'||type==='DRAG AND DROP - LABEL'){
+var hn=type==='OPTIONS TABLE'?'Columns:':'Labels:';
+var hi=-1;lines.forEach(function(l,idx){if(l.indexOf(hn)===0)hi=idx;});
+fmt.choices=hi>=0?lines[hi].slice(hn.length).split('|').map(function(s){return s.trim();}).filter(Boolean):[];
+fmt.rows=[];
+lines.forEach(function(l){if(l.indexOf('- ')===0&&l.indexOf(' => ')>0){var p=l.slice(2).split(' => ');fmt.rows.push({text:p[0].trim(),correct:p.slice(1).join(' => ').trim()});}});
+}else if(type==='BUILD LIST'){
+fmt.options=[];fmt.answer=[];var mode='options';
+lines.forEach(function(l){
+if(l.indexOf('Options:')===0){mode='options';return;}
+if(l.indexOf('Answer order:')===0){mode='answer';return;}
+if(l.indexOf('Point:')===0)return;
+if(mode==='options'&&l.indexOf('- ')===0)fmt.options.push(l.slice(2).trim());
+if(mode==='answer'){var am=/^\d+\.\s*(.*)$/.exec(l);if(am)fmt.answer.push(am[1].trim());}
+});
+}else{
+var hi2=-1;lines.forEach(function(l,idx){if(l.indexOf('Targets:')===0)hi2=idx;});
+fmt.targets=hi2>=0?lines[hi2].slice('Targets:'.length).split('|').map(function(s){return s.trim();}).filter(Boolean):[];
+fmt.rows=[];
+lines.forEach(function(l){if(l.indexOf('- ')===0&&l.indexOf(' => ')>0){var p=l.slice(2).split(' => ');fmt.rows.push({text:p[0].trim(),correct:p.slice(1).join(' => ').trim()});}});
+}
+return fmt;
+}
+var scrollPending=false;
+window.addEventListener('scroll',function(){state.scrollY=window.scrollY||0;scrollTouched=true;if(!scrollPending){scrollPending=true;requestAnimationFrame(function(){scrollPending=false;save();});}},{passive:true});
+window.addEventListener('beforeunload',function(){state.scrollY=window.scrollY||0;save();});
+window.addEventListener('storage',function(e){
+if(!e||e.key!==KEY||!e.newValue){return;}
+try{
+var p=JSON.parse(e.newValue);
+if(!p||typeof p!=='object'){return;}
+if(p.questions&&typeof p.questions==='object'){
+Object.keys(p.questions).forEach(function(k){state.questions[k]=betterQuestion(state.questions[k],p.questions[k]);});
+}
+if(!scrollTouched&&typeof p.scrollY==='number'){state.scrollY=p.scrollY;}
+var countEl=document.getElementById('count');
+if(countEl){
+var m=/of (\d+)/.exec(countEl.textContent||'');
+if(m){
+var answered=0;
+Object.keys(state.questions).forEach(function(k){if(/^\d+$/.test(k)&&state.questions[k]&&state.questions[k].judged){answered++;}});
+countEl.textContent='Answered: '+answered+' of '+m[1];
+}
+}
+}catch(err){}
+});
+var resetBtn=document.getElementById('reset-test');if(resetBtn){resetBtn.addEventListener('click',function(){var d=document.createElement('div');d.id='reset-confirm';d.style.cssText='position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#fff;border:1px solid #111;border-radius:10px;padding:16px;z-index:9999';var p=document.createElement('p');p.textContent='Reset this test? All your saved answers for this subject will be cleared.';var y=document.createElement('button');y.type='button';y.className='check';y.textContent='Reset';var n=document.createElement('button');n.type='button';n.textContent='Cancel';y.onclick=function(){state.questions={};state.scrollY=0;try{localStorage.setItem(KEY,JSON.stringify({questions:{},scrollY:0}));}catch(e){}setTimeout(function(){location.reload();},1400);};n.onclick=function(){d.remove();};d.appendChild(p);d.appendChild(y);d.appendChild(n);document.body.appendChild(d);});}
+  fetch('questions.md').then(function(r){return r.text();}).then(function(text){
+var blocks=text.trim().split(/\n\s*\n/);
+var list=document.getElementById('list');
+var total=0,judgedCount=0;
+function updateProgress(){document.getElementById('count').textContent='Answered: '+judgedCount+' of '+total;}
+function renderFormat(art,qid,fmt,qState){
+var p=document.createElement('p');var b=document.createElement('b');b.textContent='Q'+qid+'. '+fmt.stem;p.appendChild(b);art.appendChild(p);
+var pointEl=document.createElement('p');pointEl.className='point';pointEl.textContent=fmt.point;pointEl.hidden=true;
+var resultEl=document.createElement('p');resultEl.className='fmt-result';resultEl.hidden=true;
+function showJudged(correct,okText,badText){resultEl.hidden=false;resultEl.textContent=correct?okText:badText;resultEl.classList.add(correct?'correct':'wrong');pointEl.hidden=false;}
+function finishJudge(correct){qState.judged=true;qState.correct=correct;judgedCount++;updateProgress();save();}
+if(fmt.type==='OPTIONS TABLE'||fmt.type==='DRAG AND DROP - LABEL'){
+var rows=fmt.rows;
+var picks=rows.map(function(row,i){return(qState.picked&&typeof qState.picked[i]==='string')?qState.picked[i]:'';});
+var checkBtn=document.createElement('button');checkBtn.type='button';checkBtn.className='check';checkBtn.textContent='Check answer';
+function refreshCheck(){checkBtn.disabled=qState.judged||picks.some(function(v){return !v;});}
+var rowBtns=[];
+rows.forEach(function(row,ri){
+var rowDiv=document.createElement('div');rowDiv.className='fmt-row';
+var txt=document.createElement('span');txt.className='fmt-finding';txt.textContent=row.text;rowDiv.appendChild(txt);
+var opts=document.createElement('div');opts.className='fmt-opts';rowDiv.appendChild(opts);
+var btns={};
+fmt.choices.forEach(function(col){
+var btn=document.createElement('button');btn.type='button';btn.className='fmt-opt';btn.textContent=col;
+btn.addEventListener('click',function(){if(qState.judged)return;picks[ri]=col;Object.keys(btns).forEach(function(c){btns[c].classList.toggle('selected',c===col);});qState.picked=picks.slice();save();refreshCheck();});
+if(picks[ri]===col)btn.classList.add('selected');
+btns[col]=btn;opts.appendChild(btn);
+});
+rowBtns.push(btns);art.appendChild(rowDiv);
+});
+function applyJudged(){
+rows.forEach(function(row,ri){
+Object.keys(rowBtns[ri]).forEach(function(col){var btn=rowBtns[ri][col];btn.classList.remove('selected');if(col===row.correct&&picks[ri]===col)btn.classList.add('correct');else if(col===row.correct)btn.classList.add('missed');else if(picks[ri]===col)btn.classList.add('wrong');btn.disabled=true;});
+if(picks[ri]!==row.correct){var s=document.createElement('span');s.className='fmt-correct';s.textContent='Correct: '+row.correct;art.querySelectorAll('.fmt-row')[ri].appendChild(s);}
+});
+checkBtn.disabled=true;
+showJudged(qState.correct,'Correct \u2014 every row is in the right column.','Incorrect \u2014 the correct column for each row is shown in green.');
+}
+checkBtn.addEventListener('click',function(){if(qState.judged)return;qState.picked=picks.slice();var correct=rows.every(function(row,ri){return picks[ri]===row.correct;});finishJudge(correct);applyJudged();});
+art.appendChild(checkBtn);art.appendChild(resultEl);art.appendChild(pointEl);refreshCheck();
+}else if(fmt.type==='BUILD LIST'){
+var chosen=(qState.picked||[]).filter(function(v){return fmt.options.indexOf(v)>=0;});
+var checkBtn2=document.createElement('button');checkBtn2.type='button';checkBtn2.className='check';checkBtn2.textContent='Check answer';
+var poolDiv=document.createElement('div');poolDiv.className='fmt-pool';
+var listLabel=document.createElement('p');listLabel.className='fmt-label';listLabel.textContent='Your list';
+var listEl=document.createElement('ol');listEl.className='fmt-yourlist';
+var emptyNote=document.createElement('p');emptyNote.textContent='No steps chosen yet. Click pool items to add them, in order.';
+function savePartial(){qState.picked=chosen.slice();save();}
+function render(){
+poolDiv.innerHTML='';
+fmt.options.forEach(function(v){if(chosen.indexOf(v)>=0)return;var btn=document.createElement('button');btn.type='button';btn.className='fmt-chip';btn.textContent=v;btn.disabled=qState.judged;btn.addEventListener('click',function(){if(qState.judged)return;chosen.push(v);savePartial();render();});poolDiv.appendChild(btn);});
+listEl.innerHTML='';
+chosen.forEach(function(v){var li=document.createElement('li');var btn=document.createElement('button');btn.type='button';btn.textContent=v;btn.disabled=qState.judged;btn.addEventListener('click',function(){if(qState.judged)return;var ix=chosen.indexOf(v);if(ix>=0)chosen.splice(ix,1);savePartial();render();});li.appendChild(btn);listEl.appendChild(li);});
+emptyNote.style.display=chosen.length?'none':'';
+checkBtn2.disabled=qState.judged||chosen.length!==fmt.options.length;
+}
+function applyJudged2(){
+render();
+var ans=document.createElement('div');ans.className='fmt-answer';
+var lab=document.createElement('p');lab.className='fmt-label';lab.textContent='Correct order:';ans.appendChild(lab);
+var ol=document.createElement('ol');fmt.answer.forEach(function(v){var li=document.createElement('li');li.textContent=v;ol.appendChild(li);});ans.appendChild(ol);
+art.insertBefore(ans,resultEl);
+showJudged(qState.correct,'Correct \u2014 your list matches the correct order.','Incorrect \u2014 the correct order is shown above.');
+}
+checkBtn2.addEventListener('click',function(){if(qState.judged)return;qState.picked=chosen.slice();var correct=chosen.length===fmt.answer.length&&fmt.answer.every(function(v,i){return chosen[i]===v;});finishJudge(correct);applyJudged2();});
+art.appendChild(poolDiv);art.appendChild(listLabel);art.appendChild(listEl);art.appendChild(emptyNote);art.appendChild(checkBtn2);art.appendChild(resultEl);art.appendChild(pointEl);render();
+}else{
+var items=fmt.rows.map(function(r){return r.text;});
+var key={};fmt.rows.forEach(function(r){key[r.text]=r.correct;});
+var place=items.map(function(it,i){return(qState.picked&&typeof qState.picked[i]==='string')?qState.picked[i]:'';});
+var selected=null;
+var checkBtn3=document.createElement('button');checkBtn3.type='button';checkBtn3.className='check';checkBtn3.textContent='Check answer';
+var chipsLabel=document.createElement('p');chipsLabel.className='fmt-label';chipsLabel.textContent='Items \u2014 click an item, then click a box to place it.';
+var chipsDiv=document.createElement('div');chipsDiv.className='fmt-chips';
+var targetsLabel=document.createElement('p');targetsLabel.className='fmt-label';targetsLabel.textContent='Targets';
+var targetsDiv=document.createElement('div');targetsDiv.className='fmt-targets';
+function findItem(text){for(var i=0;i<items.length;i++)if(items[i]===text)return i;return -1;}
+function savePartial3(){qState.picked=place.slice();save();}
+function render3(){
+chipsDiv.innerHTML='';
+items.forEach(function(it){var idx=findItem(it);if(place[idx])return;var btn=document.createElement('button');btn.type='button';btn.className='fmt-chip';btn.textContent=it;btn.disabled=qState.judged;if(selected===it)btn.classList.add('selected');btn.addEventListener('click',function(){if(qState.judged)return;selected=(selected===it)?null:it;render3();});chipsDiv.appendChild(btn);});
+targetsDiv.innerHTML='';
+fmt.targets.forEach(function(target){
+var box=document.createElement('div');box.className='fmt-target';if(selected)box.classList.add('armed');
+var h=document.createElement('h3');h.textContent=target;box.appendChild(h);
+var placedDiv=document.createElement('div');placedDiv.className='fmt-placed';box.appendChild(placedDiv);
+items.forEach(function(it){var idx=findItem(it);if(place[idx]!==target)return;var btn=document.createElement('button');btn.type='button';btn.textContent=it;btn.disabled=qState.judged;if(qState.judged)btn.classList.add(place[idx]===key[it]?'correct':'wrong');btn.addEventListener('click',function(ev){ev.stopPropagation();if(qState.judged)return;place[idx]='';savePartial3();render3();});placedDiv.appendChild(btn);});
+if(qState.judged){items.forEach(function(it){var idx=findItem(it);if(key[it]===target&&place[idx]!==target){var miss=document.createElement('button');miss.type='button';miss.className='missed';miss.textContent=it;miss.disabled=true;placedDiv.appendChild(miss);}});}
+box.addEventListener('click',function(ev){if(qState.judged)return;if(ev.target&&ev.target.tagName==='BUTTON')return;if(!selected)return;var idx=findItem(selected);if(idx>=0){place[idx]=target;selected=null;savePartial3();render3();}});
+targetsDiv.appendChild(box);
+});
+checkBtn3.disabled=qState.judged||!place.every(function(v){return !!v;});
+}
+function applyJudged3(){
+render3();
+var ans=document.createElement('div');ans.className='fmt-answer';
+var lab=document.createElement('p');lab.className='fmt-label';lab.textContent='Correct placements:';ans.appendChild(lab);
+var ul=document.createElement('ul');
+fmt.targets.forEach(function(target){var names=items.filter(function(it){return key[it]===target;});var li=document.createElement('li');li.textContent=target+': '+names.join('; ');ul.appendChild(li);});
+ans.appendChild(ul);art.insertBefore(ans,resultEl);
+showJudged(qState.correct,'Correct \u2014 every item is in the right place.','Incorrect \u2014 the correct placement for each item is shown in green.');
+}
+checkBtn3.addEventListener('click',function(){if(qState.judged)return;qState.picked=place.slice();var correct=items.every(function(it,i){return place[i]===key[it];});finishJudge(correct);applyJudged3();});
+art.appendChild(chipsLabel);art.appendChild(chipsDiv);art.appendChild(targetsLabel);art.appendChild(targetsDiv);art.appendChild(checkBtn3);art.appendChild(resultEl);art.appendChild(pointEl);render3();
+}
+}
+blocks.forEach(function(block){
+var lines=block.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+if(!/^Q\d+\./.test(lines[0]||''))return;
+var qm=/^Q(\d+)\./.exec(lines[0]);
+var qid=qm?qm[1]:String(total+1);
+var fmt=parseFormat(lines,qm);
+if(fmt){
+var qStateF=getState(qid);
+if(qStateF.judged)judgedCount++;
+total++;
+if(qStateF.judged)return;
+var artF=document.createElement('article');
+artF.dataset.question=qid;
+list.appendChild(artF);
+renderFormat(artF,qid,fmt,qStateF);
+return;
+}
+var stemParts=[lines[0].replace(/^Q\d+\.\s*/,'')];
+var i=1;
+while(i<lines.length&&!/^[A-E]\.\s/.test(lines[i])&&!/^Answer:/.test(lines[i])&&!/^Point:/.test(lines[i])){stemParts.push(lines[i]);i++;}
+var stem=stemParts.join(' ');
+var choices=lines.filter(function(l){return /^[A-E]\.\s/.test(l);});
+var answerLine=lines.find(function(l){return /^Answer:/.test(l);})||'';
+var pointLine=lines.find(function(l){return /^Point:/.test(l);})||'';
+var correct=(answerLine.replace(/^Answer:\s*/,'').match(/[A-E]/g)||[]);
+var isMulti=correct.length>1;
+var qState=getState(qid);
+if(qState.judged)judgedCount++;
+total++;
+  if(qState.judged)return;
+var art=document.createElement('article');
+art.dataset.question=qid;
+var p=document.createElement('p');
+var b=document.createElement('b');
+b.textContent=stem;
+p.appendChild(b);
+art.appendChild(p);
+var choicesDiv=document.createElement('div');
+choicesDiv.className='choices';
+art.appendChild(choicesDiv);
+var buttons={};
+var checkBtn=null;
+var pointEl=document.createElement('p');
+pointEl.className='point';
+pointEl.textContent=pointLine;
+pointEl.hidden=true;
+function applyJudged(){
+Object.keys(buttons).forEach(function(letter){
+var btn=buttons[letter];
+var isCorrect=correct.indexOf(letter)>=0;
+var isPicked=qState.picked.indexOf(letter)>=0;
+btn.classList.remove('selected');
+if(isCorrect&&isPicked)btn.classList.add('correct');
+else if(!isCorrect&&isPicked)btn.classList.add('wrong');
+else if(isCorrect&&!isPicked)btn.classList.add('missed');
+btn.disabled=true;
+});
+if(checkBtn)checkBtn.disabled=true;
+pointEl.hidden=false;
+}
+function judge(){
+if(qState.judged)return;
+qState.judged=true;
+qState.correct=qState.picked.length===correct.length&&correct.every(function(l){return qState.picked.indexOf(l)>=0;});
+judgedCount++;
+updateProgress();
+applyJudged();
+save();
+}
+choices.forEach(function(c){
+var letter=c.charAt(0);
+var btn=document.createElement('button');
+btn.type='button';
+btn.className='choice';
+btn.dataset.letter=letter;
+btn.textContent=c;
+btn.addEventListener('click',function(){
+if(qState.judged)return;
+if(isMulti){
+var idx=qState.picked.indexOf(letter);
+if(idx>=0){qState.picked.splice(idx,1);btn.classList.remove('selected');}
+else{qState.picked.push(letter);btn.classList.add('selected');}
+if(checkBtn)checkBtn.disabled=qState.picked.length===0;
+save();
+}else{
+qState.picked=[letter];
+judge();
+}
+});
+buttons[letter]=btn;
+choicesDiv.appendChild(btn);
+});
+if(isMulti){
+checkBtn=document.createElement('button');
+checkBtn.type='button';
+checkBtn.className='check';
+checkBtn.textContent='Check answer';
+checkBtn.disabled=qState.picked.length===0;
+checkBtn.addEventListener('click',judge);
+art.appendChild(checkBtn);
+}
+art.appendChild(pointEl);
+if(qState.picked){qState.picked.forEach(function(l){if(buttons[l])buttons[l].classList.add('selected');});}
+if(qState.judged)applyJudged();
+list.appendChild(art);
+});
+updateProgress();
+if(state.scrollY){window.scrollTo(0,state.scrollY);requestAnimationFrame(function(){window.scrollTo(0,state.scrollY);});setTimeout(function(){window.scrollTo(0,state.scrollY);},100);}
+}).catch(function(){document.getElementById('count').textContent='Could not load questions.';});
+})();
 </script>
 </body>
 </html>
