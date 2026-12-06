@@ -286,7 +286,7 @@ art.appendChild(chipsLabel);art.appendChild(chipsDiv);art.appendChild(targetsLab
 blocks.forEach(function(block){
 var lines=block.split('\n').map(function(s){return s.trim();}).filter(Boolean);
 if(!/^Q\d+\./.test(lines[0]||''))return;
-var qm=/^Q(\d+)\./.exec(lines[0]);
+var qm=/^Q(\d+)\.\s*(.*)$/.exec(lines[0]);
 var qid=qm?qm[1]:String(total+1);
 var fmt=parseFormat(lines,qm);
 if(fmt){
