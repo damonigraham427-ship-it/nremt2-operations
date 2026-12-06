@@ -28,7 +28,7 @@
 (function () {
   'use strict';
   var LOCAL_KEY = 'nremt2-state-v2-operations';
-  var CLOUD_KEY = 'nremt2:operations';
+  var CLOUD_KEY = 'nremt2:operations';var COMMENTS_LOCAL_KEY = 'nremt2-comments-operations';var COMMENTS_CLOUD_KEY = 'nremt2:operations-comments';
   var FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBzbTvEvQqGYWPMu8EPQr4SPk_rWZhvsEA',
     authDomain: 'exams-sync.firebaseapp.com',
@@ -93,7 +93,7 @@
     if (theirsJudged && !mineJudged) return theirs;
     return mine;
   }
-  function mergeStates(local, remote) {
+  /* Local comments helpers */ function readLocalComments() { try { var raw = localStorage.getItem(COMMENTS_LOCAL_KEY); var parsed = raw ? JSON.parse(raw) : null; if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed; } catch (err) {} return {}; } function commentTs(entry) { var ts = (entry && typeof entry === 'object') ? Number(entry.ts) : NaN; return isFinite(ts) ? ts : 0; } function betterComment(mine, theirs) { if (!theirs) return mine; if (!mine) return theirs; return commentTs(theirs) > commentTs(mine) ? theirs : mine; } function mergeComments(local, remote) { var merged = {}; var keys = {}; Object.keys(local || {}).forEach(function (k) { keys[k] = true; }); Object.keys(remote || {}).forEach(function (k) { keys[k] = true; }); Object.keys(keys).forEach(function (k) { merged[k] = betterComment(local[k], remote[k]); }); return merged; } function sameComments(a, b) { return JSON.stringify(a || null) === JSON.stringify(b || null); } function mergeStates(local, remote) {
     var merged = { questions: {}, scrollY: 0 };
     var keys = {};
     Object.keys(local.questions || {}).forEach(function (k) { keys[k] = true; });
@@ -116,9 +116,9 @@
   }
   function pushCloud() {
     if (!user || !db) return;
-    var state = readLocal();
+    var state = readLocal(); var comments = readLocalComments();
     var data = { updatedAt: Date.now(), state: {} };
-    data.state[CLOUD_KEY] = state;
+    data.state[CLOUD_KEY] = state; data.state[COMMENTS_CLOUD_KEY] = comments;
     setStatus('Saving\u2026');
     db.collection('users').doc(user.uid).set(data, { merge: true }).then(function () {
       setStatus(syncedLabel());
@@ -126,10 +126,10 @@
       setStatus('Sync error \u2014 will retry');
     });
   }
-  function pushMerged(merged) {
+  function pushMerged(merged, mergedComments) {
     if (!user || !db) return;
     var data = { updatedAt: Date.now(), state: {} };
-    data.state[CLOUD_KEY] = merged;
+    data.state[CLOUD_KEY] = merged; data.state[COMMENTS_CLOUD_KEY] = mergedComments;
     db.collection('users').doc(user.uid).set(data, { merge: true }).then(function () {
       setStatus(syncedLabel());
     }).catch(function () {
@@ -141,7 +141,7 @@
   // Installed immediately, before Firebase loads, so no answer is missed.
   localStorage.setItem = function (key, value) {
     nativeSetItem(key, value);
-    if (key === LOCAL_KEY) {
+    if (key === LOCAL_KEY || key === COMMENTS_LOCAL_KEY) {
       localWrites++;
       schedulePush();
     }
@@ -165,18 +165,18 @@
         return;
       }
       var local = readLocal();
-      var merged = mergeStates(local, remote);
-      var changedLocal = !sameState(merged, local);
-      var changedRemote = !sameState(merged, remote);
+      var merged = mergeStates(local, remote); var localComments = readLocalComments(); var remoteComments = (remoteAll[COMMENTS_CLOUD_KEY] && typeof remoteAll[COMMENTS_CLOUD_KEY] === 'object') ? remoteAll[COMMENTS_CLOUD_KEY] : {}; var mergedComments = mergeComments(localComments, remoteComments);
+      var changedLocal = !sameState(merged, local) || !sameComments(mergedComments, localComments);
+      var changedRemote = !sameState(merged, remote) || !sameComments(mergedComments, remoteComments);
       if (changedLocal) {
-        nativeSetItem(LOCAL_KEY, JSON.stringify(merged));
+        nativeSetItem(LOCAL_KEY, JSON.stringify(merged)); nativeSetItem(COMMENTS_LOCAL_KEY, JSON.stringify(mergedComments));
         if (!reloadDone && localWrites === 0) {
           reloadDone = true;
           location.reload();
           return;
         }
       }
-      if (changedRemote) pushMerged(merged);
+      if (changedRemote) pushMerged(merged, mergedComments);
       else setStatus(syncedLabel());
     }).catch(function () {
       setStatus('Sync error \u2014 will retry');
